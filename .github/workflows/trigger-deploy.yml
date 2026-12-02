@@ -1,0 +1,65 @@
+name: Trigger Deploy (API-DSM-4-DEPLOY)
+
+# Dispara automaticamente o pipeline de deploy na AWS (API-DSM-4-DEPLOY)
+# sempre que a branch main do API-DSM-4-INFRA recebe um novo commit/merge.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trigger-deploy-main
+  cancel-in-progress: false
+
+jobs:
+  dispatch-deploy:
+    name: Acionar Deploy Automatico na AWS
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enviar evento repository_dispatch para API-DSM-4-DEPLOY
+        env:
+          DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+          DEPLOY_REPO: Vulture-API/API-DSM-4-DEPLOY
+          INFRA_SHA: ${{ github.sha }}
+          INFRA_REF: ${{ github.ref }}
+          TRIGGER_ACTOR: ${{ github.actor }}
+        run: |
+          if [ -z "${DEPLOY_DISPATCH_TOKEN}" ]; then
+            echo "::notice::Secret DEPLOY_DISPATCH_TOKEN nao configurado em API-DSM-4-INFRA. Crie um Fine-grained PAT com permissao 'Contents: Read and write' no repositorio ${DEPLOY_REPO} para ativar o disparo automatico."
+            exit 0
+          fi
+
+          PAYLOAD=$(jq -n \
+            --arg sha "${INFRA_SHA}" \
+            --arg ref "${INFRA_REF}" \
+            --arg actor "${TRIGGER_ACTOR}" \
+            '{
+              event_type: "infra-main-updated",
+              client_payload: {
+                infra_sha: $sha,
+                ref: $ref,
+                actor: $actor,
+                environment: "production"
+              }
+            }')
+
+          HTTP_STATUS=$(curl -sS -o /tmp/dispatch_resp.txt -w "%{http_code}" \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${DEPLOY_DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${DEPLOY_REPO}/dispatches" \
+            -d "${PAYLOAD}")
+
+          if [ "${HTTP_STATUS}" -ne 204 ]; then
+            echo "::error::Falha ao disparar deploy em ${DEPLOY_REPO} (HTTP ${HTTP_STATUS}):"
+            cat /tmp/dispatch_resp.txt || true
+            exit 1
+          fi
+
+          echo "Deploy disparado com sucesso em ${DEPLOY_REPO} (infra_sha=${INFRA_SHA::7})."
