@@ -1,0 +1,9 @@
+# Code Owners - Governanca de Release e Infraestrutura
+# Alteracoes nos caminhos abaixo exigem revisao do Responsavel pelo Release.
+
+/.github/ @EnricoGermano
+/docker-compose.yml @EnricoGermano
+/docker-compose.test.yml @EnricoGermano
+/nginx/ @EnricoGermano
+/scripts/ @EnricoGermano
+/.env.example @EnricoGermano
